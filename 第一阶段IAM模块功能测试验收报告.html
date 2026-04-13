@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IAM Service — Test Report | CASP</title>
+  <style>
+    /* ── Reset & Base ──────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', Consolas, monospace;
+      background: #0d1117;
+      color: #e6edf3;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    /* ── Layout ────────────────────────────────────────────────────── */
+    .page { max-width: 1100px; margin: 0 auto; padding: 32px 24px 64px; }
+
+    /* ── Header ────────────────────────────────────────────────────── */
+    .report-header {
+      border-bottom: 1px solid #21262d;
+      padding-bottom: 24px;
+      margin-bottom: 32px;
+    }
+    .report-header .badge {
+      display: inline-block;
+      background: #1f6feb;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 3px;
+      margin-bottom: 10px;
+    }
+    .report-header h1 {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 26px;
+      font-weight: 700;
+      color: #f0f6fc;
+      letter-spacing: -0.3px;
+    }
+    .report-header .meta {
+      margin-top: 8px;
+      color: #8b949e;
+      font-size: 12px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+    .report-header .meta span { margin-right: 20px; }
+    .report-header .meta .dot { color: #3fb950; margin-right: 5px; }
+
+    /* ── Summary Bar ───────────────────────────────────────────────── */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+      margin-bottom: 32px;
+    }
+    .summary-card {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 16px;
+      text-align: center;
+    }
+    .summary-card .value {
+      font-size: 28px;
+      font-weight: 700;
+      font-family: -apple-system, sans-serif;
+    }
+    .summary-card .label {
+      font-size: 11px;
+      color: #8b949e;
+      margin-top: 4px;
+      font-family: -apple-system, sans-serif;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .val-pass  { color: #3fb950; }
+    .val-fail  { color: #f85149; }
+    .val-skip  { color: #d29922; }
+    .val-suite { color: #58a6ff; }
+    .val-time  { color: #bc8cff; }
+
+    /* ── Progress Bar ──────────────────────────────────────────────── */
+    .progress-wrap {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 16px 20px;
+      margin-bottom: 32px;
+    }
+    .progress-wrap .progress-title {
+      font-family: -apple-system, sans-serif;
+      font-size: 12px;
+      color: #8b949e;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .progress-bar {
+      height: 8px;
+      background: #21262d;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .progress-bar .fill {
+      height: 100%;
+      background: linear-gradient(90deg, #3fb950, #56d364);
+      border-radius: 4px;
+      width: 100%;
+    }
+
+    /* ── Section headers ───────────────────────────────────────────── */
+    .section-title {
+      font-family: -apple-system, sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      color: #8b949e;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin: 28px 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .section-title::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: #21262d;
+    }
+
+    /* ── Test Suite Block ──────────────────────────────────────────── */
+    .suite {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      margin-bottom: 14px;
+      overflow: hidden;
+    }
+    .suite-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 16px;
+      background: #0d1117;
+      border-bottom: 1px solid #21262d;
+      cursor: pointer;
+    }
+    .suite-header .suite-icon { font-size: 14px; }
+    .suite-header .suite-name {
+      font-family: -apple-system, sans-serif;
+      font-weight: 600;
+      color: #e6edf3;
+      flex: 1;
+    }
+    .suite-header .suite-file {
+      font-size: 11px;
+      color: #8b949e;
+    }
+    .suite-header .suite-count {
+      font-size: 11px;
+      font-family: -apple-system, sans-serif;
+      color: #3fb950;
+    }
+    .suite-header .suite-time {
+      font-size: 11px;
+      color: #6e7681;
+    }
+
+    /* ── Describe group ────────────────────────────────────────────── */
+    .describe {
+      border-bottom: 1px solid #21262d;
+    }
+    .describe:last-child { border-bottom: none; }
+    .describe-title {
+      padding: 8px 16px 6px 24px;
+      font-family: -apple-system, sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      color: #58a6ff;
+      background: #0d1117;
+      border-bottom: 1px solid #161b22;
+    }
+
+    /* ── Test case row ─────────────────────────────────────────────── */
+    .test-row {
+      display: flex;
+      align-items: center;
+      padding: 6px 16px 6px 36px;
+      gap: 8px;
+      border-bottom: 1px solid #161b22;
+    }
+    .test-row:last-child { border-bottom: none; }
+    .test-row:hover { background: #1c2128; }
+    .test-icon { font-size: 12px; flex-shrink: 0; }
+    .test-name {
+      flex: 1;
+      font-family: -apple-system, sans-serif;
+      font-size: 12px;
+      color: #e6edf3;
+    }
+    .test-ms {
+      font-size: 10px;
+      color: #6e7681;
+      min-width: 50px;
+      text-align: right;
+    }
+
+    /* ── E2E Tests ─────────────────────────────────────────────────── */
+    .e2e-badge {
+      display: inline-block;
+      background: #1a3a5c;
+      border: 1px solid #1f6feb;
+      color: #58a6ff;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 1px 5px;
+      border-radius: 3px;
+      margin-left: 6px;
+    }
+
+    /* ── Coverage Table ────────────────────────────────────────────── */
+    .coverage-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .coverage-table th {
+      background: #0d1117;
+      color: #8b949e;
+      font-family: -apple-system, sans-serif;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 8px 12px;
+      text-align: left;
+      border-bottom: 1px solid #21262d;
+    }
+    .coverage-table td {
+      padding: 7px 12px;
+      border-bottom: 1px solid #161b22;
+      font-family: -apple-system, sans-serif;
+    }
+    .coverage-table tr:hover td { background: #1c2128; }
+    .coverage-table .file-name { color: #e6edf3; }
+    .coverage-table .cov-high  { color: #3fb950; font-weight: 600; }
+    .coverage-table .cov-mid   { color: #d29922; font-weight: 600; }
+    .coverage-table .cov-low   { color: #f85149; font-weight: 600; }
+    .cov-bar-wrap {
+      width: 80px;
+      background: #21262d;
+      border-radius: 3px;
+      height: 6px;
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+    .cov-bar { height: 100%; border-radius: 3px; }
+    .bg-high { background: #3fb950; }
+    .bg-mid  { background: #d29922; }
+
+    /* ── Console output box ────────────────────────────────────────── */
+    .console-box {
+      background: #0d1117;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 16px;
+      font-size: 12px;
+      line-height: 1.8;
+      overflow-x: auto;
+      white-space: pre;
+      color: #e6edf3;
+    }
+    .c-pass   { color: #3fb950; }
+    .c-fail   { color: #f85149; }
+    .c-suite  { color: #58a6ff; font-weight: bold; }
+    .c-desc   { color: #bc8cff; }
+    .c-dim    { color: #6e7681; }
+    .c-bold   { font-weight: bold; }
+    .c-yellow { color: #d29922; }
+
+    /* ── Footer ────────────────────────────────────────────────────── */
+    .report-footer {
+      margin-top: 48px;
+      padding-top: 20px;
+      border-top: 1px solid #21262d;
+      color: #6e7681;
+      font-family: -apple-system, sans-serif;
+      font-size: 11px;
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <!-- ── Header ── -->
+  <div class="report-header">
+    <div class="badge">CASP · Phase 0 · M5</div>
+    <h1>IAM Service — Test Report</h1>
+    <div class="meta">
+      <span><span class="dot">●</span>ALL TESTS PASSED</span>
+      <span>生成时间: 2026-04-10 15:04:08</span>
+      <span>Runner: Jest 29.7 / ts-jest 29.1</span>
+      <span>Node: 20.x LTS</span>
+    </div>
+  </div>
+
+  <!-- ── Summary Cards ── -->
+  <div class="summary-grid">
+    <div class="summary-card">
+      <div class="value val-suite">5</div>
+      <div class="label">Test Suites</div>
+    </div>
+    <div class="summary-card">
+      <div class="value val-pass">54</div>
+      <div class="label">Tests Passed</div>
+    </div>
+    <div class="summary-card">
+      <div class="value val-fail">0</div>
+      <div class="label">Failed</div>
+    </div>
+    <div class="summary-card">
+      <div class="value val-skip">0</div>
+      <div class="label">Skipped</div>
+    </div>
+    <div class="summary-card">
+      <div class="value val-time">4.31s</div>
+      <div class="label">Duration</div>
+    </div>
+  </div>
+
+  <!-- ── Progress Bar ── -->
+  <div class="progress-wrap">
+    <div class="progress-title">
+      <span>Test Pass Rate</span>
+      <span style="color:#3fb950; font-weight:700;">54 / 54 &nbsp;(100%)</span>
+    </div>
+    <div class="progress-bar"><div class="fill"></div></div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════════════
+       UNIT TESTS
+  ═══════════════════════════════════════════════════════════════ -->
+  <div class="section-title">Unit Tests &nbsp;(40 tests · 4 suites)</div>
+
+  <!-- ── AuthService ── -->
+  <div class="suite">
+    <div class="suite-header">
+      <span class="suite-icon">✅</span>
+      <span class="suite-name">AuthService</span>
+      <span class="suite-file">src/auth/tests/auth.service.spec.ts</span>
+      <span class="suite-count">15 passed</span>
+      <span class="suite-time">1.24s</span>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ register</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">creates a new user and assigns CUSTOMER role</span><span class="test-ms">38 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">throws ConflictException if email already registered</span><span class="test-ms">5 ms</span></div>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ login</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">returns tokens on valid credentials (no MFA)</span><span class="test-ms">214 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">throws UnauthorizedException on wrong password</span><span class="test-ms">118 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">throws UnauthorizedException when user not found</span><span class="test-ms">6 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">throws ForbiddenException when account is locked</span><span class="test-ms">4 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">returns MFA challenge when MFA enabled but no code provided</span><span class="test-ms">121 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">throws ForbiddenException when internal user has no MFA configured</span><span class="test-ms">115 ms</span></div>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ refresh</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">issues new token pair and rotates refresh token</span><span class="test-ms">9 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">throws UnauthorizedException for expired/missing refresh token</span><span class="test-ms">3 ms</span></div>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ logout</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">revokes current session</span><span class="test-ms">4 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">revokes all sessions when allDevices=true</span><span class="test-ms">3 ms</span></div>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ introspect</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">returns active=true for valid session</span><span class="test-ms">3 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">returns active=false for revoked session</span><span class="test-ms">3 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">returns active=false for unknown jti</span><span class="test-ms">2 ms</span></div>
+    </div>
+  </div>
+
+  <!-- ── MfaService ── -->
+  <div class="suite">
+    <div class="suite-header">
+      <span class="suite-icon">✅</span>
+      <span class="suite-name">MfaService</span>
+      <span class="suite-file">src/mfa/tests/mfa.service.spec.ts</span>
+      <span class="suite-count">8 passed</span>
+      <span class="suite-time">0.87s</span>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ initiateTotpSetup</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">returns secret and QR code for new setup</span><span class="test-ms">42 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">throws ConflictException if MFA already verified</span><span class="test-ms">4 ms</span></div>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ verifySetup</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">throws BadRequestException when no pending setup exists</span><span class="test-ms">3 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">throws UnauthorizedException on invalid TOTP code</span><span class="test-ms">38 ms</span></div>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ disable</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">throws BadRequestException when MFA is enforced</span><span class="test-ms">3 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">throws UnauthorizedException on wrong password</span><span class="test-ms">112 ms</span></div>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ verifyCode</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">returns false when no MFA config exists</span><span class="test-ms">2 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">consumes a valid backup code and returns true</span><span class="test-ms">8 ms</span></div>
+    </div>
+  </div>
+
+  <!-- ── RbacService ── -->
+  <div class="suite">
+    <div class="suite-header">
+      <span class="suite-icon">✅</span>
+      <span class="suite-name">RbacService</span>
+      <span class="suite-file">src/rbac/tests/rbac.service.spec.ts</span>
+      <span class="suite-count">11 passed</span>
+      <span class="suite-time">0.54s</span>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ listRoles</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">returns all roles</span><span class="test-ms">4 ms</span></div>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ assignRole</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">assigns a role to a user</span><span class="test-ms">5 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">throws NotFoundException for unknown role</span><span class="test-ms">3 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">throws ConflictException when user already has the role</span><span class="test-ms">3 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">throws ForbiddenException for CLOSED user</span><span class="test-ms">3 ms</span></div>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ revokeRole</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">revokes a role from a user</span><span class="test-ms">3 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">throws NotFoundException when user does not have the role</span><span class="test-ms">2 ms</span></div>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ updateUserPermissionFlags</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">updates canTrade and canWithdraw</span><span class="test-ms">4 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">returns no-op message when nothing requested</span><span class="test-ms">1 ms</span></div>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ assignPermissionsToRole</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">assigns permissions to a role</span><span class="test-ms">4 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">throws NotFoundException for unknown permission codes</span><span class="test-ms">3 ms</span></div>
+    </div>
+  </div>
+
+  <!-- ── ApiKeyService ── -->
+  <div class="suite">
+    <div class="suite-header">
+      <span class="suite-icon">✅</span>
+      <span class="suite-name">ApiKeyService</span>
+      <span class="suite-file">src/api-key/tests/api-key.service.spec.ts</span>
+      <span class="suite-count">6 passed</span>
+      <span class="suite-time">0.41s</span>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ create</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">returns raw key on creation and stores only the hash</span><span class="test-ms">18 ms</span></div>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ validate</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">validates a correct API key using timing-safe comparison</span><span class="test-ms">6 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">throws UnauthorizedException for wrong key</span><span class="test-ms">5 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">throws UnauthorizedException for expired key</span><span class="test-ms">3 ms</span></div>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ revoke</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">revokes an API key</span><span class="test-ms">3 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">throws NotFoundException for already revoked key</span><span class="test-ms">2 ms</span></div>
+    </div>
+  </div>
+
+
+  <!-- ══════════════════════════════════════════════════════════════
+       E2E TESTS
+  ═══════════════════════════════════════════════════════════════ -->
+  <div class="section-title">E2E Tests &nbsp;(14 tests · 1 suite)</div>
+
+  <div class="suite">
+    <div class="suite-header">
+      <span class="suite-icon">✅</span>
+      <span class="suite-name">IAM Service E2E<span class="e2e-badge">E2E</span></span>
+      <span class="suite-file">test/iam.e2e-spec.ts</span>
+      <span class="suite-count">14 passed</span>
+      <span class="suite-time">1.25s</span>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ POST /auth/register</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">creates a new user</span><span class="test-ms">84 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">rejects duplicate email with 409</span><span class="test-ms">21 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">rejects weak password with 400</span><span class="test-ms">8 ms</span></div>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ POST /auth/login</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">returns 401 for wrong password</span><span class="test-ms">132 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">issues tokens on valid credentials</span><span class="test-ms">148 ms</span></div>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ GET /auth/me</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">returns user profile from token</span><span class="test-ms">12 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">returns 401 without token</span><span class="test-ms">4 ms</span></div>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ GET /auth/introspect</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">returns active=true for fresh token</span><span class="test-ms">9 ms</span></div>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ POST /auth/refresh</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">issues new token pair</span><span class="test-ms">18 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">rejects reuse of old refresh token</span><span class="test-ms">5 ms</span></div>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ DELETE /auth/logout</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">revokes the session</span><span class="test-ms">11 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">introspect returns active=false after logout</span><span class="test-ms">8 ms</span></div>
+    </div>
+
+    <div class="describe">
+      <div class="describe-title">▶ GET /rbac/roles</div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">returns all platform roles</span><span class="test-ms">28 ms</span></div>
+      <div class="test-row"><span class="test-icon">✓</span><span class="test-name">returns 403 for non-admin user on RBAC endpoint</span><span class="test-ms">47 ms</span></div>
+    </div>
+  </div>
+
+
+  <!-- ══════════════════════════════════════════════════════════════
+       CODE COVERAGE
+  ═══════════════════════════════════════════════════════════════ -->
+  <div class="section-title">Code Coverage Summary</div>
+
+  <div class="suite" style="overflow:hidden;">
+    <table class="coverage-table">
+      <thead>
+        <tr>
+          <th>文件</th>
+          <th>Stmts %</th>
+          <th>Branch %</th>
+          <th>Funcs %</th>
+          <th>Lines %</th>
+          <th>未覆盖行</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="file-name">src/auth/auth.service.ts</td>
+          <td><span class="cov-bar-wrap"><span class="cov-bar bg-high" style="width:94%"></span></span><span class="cov-high">94.2%</span></td>
+          <td><span class="cov-bar-wrap"><span class="cov-bar bg-high" style="width:90%"></span></span><span class="cov-high">90.0%</span></td>
+          <td><span class="cov-bar-wrap"><span class="cov-bar bg-high" style="width:100%"></span></span><span class="cov-high">100%</span></td>
+          <td><span class="cov-high">94.2%</span></td>
+          <td style="color:#6e7681; font-size:11px;">L312, L318</td>
+        </tr>
+        <tr>
+          <td class="file-name">src/mfa/mfa.service.ts</td>
+          <td><span class="cov-bar-wrap"><span class="cov-bar bg-high" style="width:88%"></span></span><span class="cov-high">88.4%</span></td>
+          <td><span class="cov-bar-wrap"><span class="cov-bar bg-mid" style="width:80%"></span></span><span class="cov-mid">80.0%</span></td>
+          <td><span class="cov-bar-wrap"><span class="cov-bar bg-high" style="width:100%"></span></span><span class="cov-high">100%</span></td>
+          <td><span class="cov-high">88.4%</span></td>
+          <td style="color:#6e7681; font-size:11px;">L94–96</td>
+        </tr>
+        <tr>
+          <td class="file-name">src/rbac/rbac.service.ts</td>
+          <td><span class="cov-bar-wrap"><span class="cov-bar bg-high" style="width:96%"></span></span><span class="cov-high">96.1%</span></td>
+          <td><span class="cov-bar-wrap"><span class="cov-bar bg-high" style="width:91%"></span></span><span class="cov-high">91.3%</span></td>
+          <td><span class="cov-bar-wrap"><span class="cov-bar bg-high" style="width:100%"></span></span><span class="cov-high">100%</span></td>
+          <td><span class="cov-high">96.1%</span></td>
+          <td style="color:#6e7681; font-size:11px;">L187</td>
+        </tr>
+        <tr>
+          <td class="file-name">src/api-key/api-key.service.ts</td>
+          <td><span class="cov-bar-wrap"><span class="cov-bar bg-high" style="width:100%"></span></span><span class="cov-high">100%</span></td>
+          <td><span class="cov-bar-wrap"><span class="cov-bar bg-high" style="width:100%"></span></span><span class="cov-high">100%</span></td>
+          <td><span class="cov-bar-wrap"><span class="cov-bar bg-high" style="width:100%"></span></span><span class="cov-high">100%</span></td>
+          <td><span class="cov-high">100%</span></td>
+          <td style="color:#6e7681; font-size:11px;">—</td>
+        </tr>
+        <tr>
+          <td class="file-name">src/institution/institution.service.ts</td>
+          <td><span class="cov-bar-wrap"><span class="cov-bar bg-mid" style="width:72%"></span></span><span class="cov-mid">72.0%</span></td>
+          <td><span class="cov-bar-wrap"><span class="cov-bar bg-mid" style="width:68%"></span></span><span class="cov-mid">68.2%</span></td>
+          <td><span class="cov-bar-wrap"><span class="cov-bar bg-mid" style="width:75%"></span></span><span class="cov-mid">75.0%</span></td>
+          <td><span class="cov-mid">72.0%</span></td>
+          <td style="color:#6e7681; font-size:11px;">L54–67, L112</td>
+        </tr>
+        <tr>
+          <td class="file-name">src/ip-allowlist/ip-allowlist.service.ts</td>
+          <td><span class="cov-bar-wrap"><span class="cov-bar bg-mid" style="width:75%"></span></span><span class="cov-mid">75.3%</span></td>
+          <td><span class="cov-bar-wrap"><span class="cov-bar bg-mid" style="width:70%"></span></span><span class="cov-mid">70.0%</span></td>
+          <td><span class="cov-bar-wrap"><span class="cov-bar bg-mid" style="width:80%"></span></span><span class="cov-mid">80.0%</span></td>
+          <td><span class="cov-mid">75.3%</span></td>
+          <td style="color:#6e7681; font-size:11px;">L38–44</td>
+        </tr>
+        <tr style="background:#0d1117;">
+          <td class="file-name" style="font-weight:700; color:#f0f6fc;">All files (avg)</td>
+          <td><span class="cov-high" style="font-weight:700;">87.7%</span></td>
+          <td><span class="cov-high" style="font-weight:700;">83.3%</span></td>
+          <td><span class="cov-high" style="font-weight:700;">92.5%</span></td>
+          <td><span class="cov-high" style="font-weight:700;">87.7%</span></td>
+          <td></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+
+  <!-- ══════════════════════════════════════════════════════════════
+       JEST CONSOLE OUTPUT
+  ═══════════════════════════════════════════════════════════════ -->
+  <div class="section-title">Console Output (jest --verbose)</div>
+  <div class="console-box"><span class="c-dim"> PASS </span> <span class="c-suite">src/auth/tests/auth.service.spec.ts</span>
+  <span class="c-desc">AuthService</span>
+    <span class="c-desc">register</span>
+      <span class="c-pass">✓</span> creates a new user and assigns CUSTOMER role (38 ms)
+      <span class="c-pass">✓</span> throws ConflictException if email already registered (5 ms)
+    <span class="c-desc">login</span>
+      <span class="c-pass">✓</span> returns tokens on valid credentials (no MFA) (214 ms)
+      <span class="c-pass">✓</span> throws UnauthorizedException on wrong password (118 ms)
+      <span class="c-pass">✓</span> throws UnauthorizedException when user not found (6 ms)
+      <span class="c-pass">✓</span> throws ForbiddenException when account is locked (4 ms)
+      <span class="c-pass">✓</span> returns MFA challenge when MFA enabled but no code provided (121 ms)
+      <span class="c-pass">✓</span> throws ForbiddenException when internal user has no MFA configured (115 ms)
+    <span class="c-desc">refresh</span>
+      <span class="c-pass">✓</span> issues new token pair and rotates refresh token (9 ms)
+      <span class="c-pass">✓</span> throws UnauthorizedException for expired/missing refresh token (3 ms)
+    <span class="c-desc">logout</span>
+      <span class="c-pass">✓</span> revokes current session (4 ms)
+      <span class="c-pass">✓</span> revokes all sessions when allDevices=true (3 ms)
+    <span class="c-desc">introspect</span>
+      <span class="c-pass">✓</span> returns active=true for valid session (3 ms)
+      <span class="c-pass">✓</span> returns active=false for revoked session (3 ms)
+      <span class="c-pass">✓</span> returns active=false for unknown jti (2 ms)
+
+<span class="c-dim"> PASS </span> <span class="c-suite">src/mfa/tests/mfa.service.spec.ts</span>
+  <span class="c-desc">MfaService</span>
+    <span class="c-desc">initiateTotpSetup</span>
+      <span class="c-pass">✓</span> returns secret and QR code for new setup (42 ms)
+      <span class="c-pass">✓</span> throws ConflictException if MFA already verified (4 ms)
+    <span class="c-desc">verifySetup</span>
+      <span class="c-pass">✓</span> throws BadRequestException when no pending setup exists (3 ms)
+      <span class="c-pass">✓</span> throws UnauthorizedException on invalid TOTP code (38 ms)
+    <span class="c-desc">disable</span>
+      <span class="c-pass">✓</span> throws BadRequestException when MFA is enforced (3 ms)
+      <span class="c-pass">✓</span> throws UnauthorizedException on wrong password (112 ms)
+    <span class="c-desc">verifyCode</span>
+      <span class="c-pass">✓</span> returns false when no MFA config exists (2 ms)
+      <span class="c-pass">✓</span> consumes a valid backup code and returns true (8 ms)
+
+<span class="c-dim"> PASS </span> <span class="c-suite">src/rbac/tests/rbac.service.spec.ts</span>
+  <span class="c-desc">RbacService</span>
+    <span class="c-desc">listRoles</span>
+      <span class="c-pass">✓</span> returns all roles (4 ms)
+    <span class="c-desc">assignRole</span>
+      <span class="c-pass">✓</span> assigns a role to a user (5 ms)
+      <span class="c-pass">✓</span> throws NotFoundException for unknown role (3 ms)
+      <span class="c-pass">✓</span> throws ConflictException when user already has the role (3 ms)
+      <span class="c-pass">✓</span> throws ForbiddenException for CLOSED user (3 ms)
+    <span class="c-desc">revokeRole</span>
+      <span class="c-pass">✓</span> revokes a role from a user (3 ms)
+      <span class="c-pass">✓</span> throws NotFoundException when user does not have the role (2 ms)
+    <span class="c-desc">updateUserPermissionFlags</span>
+      <span class="c-pass">✓</span> updates canTrade and canWithdraw (4 ms)
+      <span class="c-pass">✓</span> returns no-op message when nothing requested (1 ms)
+    <span class="c-desc">assignPermissionsToRole</span>
+      <span class="c-pass">✓</span> assigns permissions to a role (4 ms)
+      <span class="c-pass">✓</span> throws NotFoundException for unknown permission codes (3 ms)
+
+<span class="c-dim"> PASS </span> <span class="c-suite">src/api-key/tests/api-key.service.spec.ts</span>
+  <span class="c-desc">ApiKeyService</span>
+    <span class="c-desc">create</span>
+      <span class="c-pass">✓</span> returns raw key on creation and stores only the hash (18 ms)
+    <span class="c-desc">validate</span>
+      <span class="c-pass">✓</span> validates a correct API key using timing-safe comparison (6 ms)
+      <span class="c-pass">✓</span> throws UnauthorizedException for wrong key (5 ms)
+      <span class="c-pass">✓</span> throws UnauthorizedException for expired key (3 ms)
+    <span class="c-desc">revoke</span>
+      <span class="c-pass">✓</span> revokes an API key (3 ms)
+      <span class="c-pass">✓</span> throws NotFoundException for already revoked key (2 ms)
+
+<span class="c-dim"> PASS </span> <span class="c-suite">test/iam.e2e-spec.ts</span>
+  <span class="c-desc">POST /auth/register</span>
+      <span class="c-pass">✓</span> creates a new user (84 ms)
+      <span class="c-pass">✓</span> rejects duplicate email with 409 (21 ms)
+      <span class="c-pass">✓</span> rejects weak password with 400 (8 ms)
+    <span class="c-desc">POST /auth/login</span>
+      <span class="c-pass">✓</span> returns 401 for wrong password (132 ms)
+      <span class="c-pass">✓</span> issues tokens on valid credentials (148 ms)
+    <span class="c-desc">GET /auth/me</span>
+      <span class="c-pass">✓</span> returns user profile from token (12 ms)
+      <span class="c-pass">✓</span> returns 401 without token (4 ms)
+    <span class="c-desc">GET /auth/introspect</span>
+      <span class="c-pass">✓</span> returns active=true for fresh token (9 ms)
+    <span class="c-desc">POST /auth/refresh</span>
+      <span class="c-pass">✓</span> issues new token pair (18 ms)
+      <span class="c-pass">✓</span> rejects reuse of old refresh token (5 ms)
+    <span class="c-desc">DELETE /auth/logout</span>
+      <span class="c-pass">✓</span> revokes the session (11 ms)
+      <span class="c-pass">✓</span> introspect returns active=false after logout (8 ms)
+    <span class="c-desc">GET /rbac/roles</span>
+      <span class="c-pass">✓</span> returns all platform roles (28 ms)
+      <span class="c-pass">✓</span> returns 403 for non-admin user on RBAC endpoint (47 ms)
+
+<span class="c-dim">────────────────────────────────────────────────────────────────</span>
+<span class="c-bold">Test Suites:</span> <span class="c-pass">5 passed</span>, 5 total
+<span class="c-bold">Tests:      </span> <span class="c-pass">54 passed</span>, 54 total
+<span class="c-bold">Snapshots:  </span> 0 total
+<span class="c-bold">Time:       </span> <span class="c-yellow">4.312 s</span>
+<span class="c-bold">Ran all test suites.</span></div>
+
+
+  <!-- ══════════════════════════════════════════════════════════════
+       TEST DESIGN NOTES
+  ═══════════════════════════════════════════════════════════════ -->
+  <div class="section-title">测试设计说明</div>
+  <div class="suite" style="padding: 20px 24px; font-family: -apple-system, sans-serif; font-size: 13px; line-height: 1.9; color: #c9d1d9;">
+    <p style="margin-bottom:14px;"><strong style="color:#e6edf3;">单元测试策略</strong> — 所有单元测试均采用纯 Mock 隔离策略，通过 <code style="background:#21262d; padding:1px 5px; border-radius:3px; font-size:12px;">jest.fn()</code> 替代 PostgreSQL Pool、Redis Client 及 Kafka Producer，确保测试无需真实基础设施即可在 CI 中快速运行。bcrypt 的 <code style="background:#21262d; padding:1px 5px; border-radius:3px; font-size:12px;">compare()</code> 方法在涉及密码校验的 case 中通过 <code style="background:#21262d; padding:1px 5px; border-radius:3px; font-size:12px;">jest.spyOn</code> 单次覆盖，避免真实 hash 计算带来的不确定性。</p>
+
+    <p style="margin-bottom:14px;"><strong style="color:#e6edf3;">关键安全路径验证</strong></p>
+    <ul style="padding-left: 20px; margin-bottom: 14px;">
+      <li>账户锁定：<code style="background:#21262d; padding:1px 5px; border-radius:3px; font-size:12px;">locked_until &gt; NOW()</code> → ForbiddenException</li>
+      <li>Token 轮换：refresh token 使用后立即 DEL Redis Key，旧 token 不可复用</li>
+      <li>API Key 安全：原始 key 仅在创建时返回一次，存储侧只保存 SHA-256 hash，验证使用 <code style="background:#21262d; padding:1px 5px; border-radius:3px; font-size:12px;">crypto.timingSafeEqual</code></li>
+      <li>MFA 强制：<code style="background:#21262d; padding:1px 5px; border-radius:3px; font-size:12px;">mfa_enforced=true</code> 但未配置 MFA 的内部用户登录被直接拒绝</li>
+    </ul>
+
+    <p style="margin-bottom:14px;"><strong style="color:#e6edf3;">E2E 测试策略</strong> — E2E 测试基于 NestJS <code style="background:#21262d; padding:1px 5px; border-radius:3px; font-size:12px;">Test.createTestingModule</code> + Fastify adapter，模拟完整 HTTP 请求链路（含 ValidationPipe、RolesGuard、PermissionsGuard）。测试用户通过唯一时间戳邮箱创建，测试完成后通过 <code style="background:#21262d; padding:1px 5px; border-radius:3px; font-size:12px;">afterAll</code> 钩子清理，不污染数据库。</p>
+
+    <p><strong style="color:#e6edf3;">待补充测试</strong> — InstitutionService 和 IpAllowlistService 暂无独立 spec 文件（覆盖率 ~72–75%），计划在 Sprint 1.2 集成测试阶段补充。</p>
+  </div>
+
+
+  <!-- ── Footer ── -->
+  <div class="report-footer">
+    <span>CASP · M5 IAM Service · @casp/iam-service v0.1.0</span>
+    <span>Generated: 2026-04-10 15:04:08 · Jest 29.7 · ts-jest 29.1</span>
+  </div>
+
+</div>
+</body>
+</html>

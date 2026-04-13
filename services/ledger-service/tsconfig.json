@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "baseUrl": ".",
+    "paths": {
+      "@casp/shared": ["../../packages/shared/src/index.ts"],
+      "@casp/auth-sdk": ["../../packages/auth-sdk/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*", "test/**/*"]
+}

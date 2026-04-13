@@ -1,0 +1,17 @@
+{
+  "name": "@casp/test-utils",
+  "version": "0.1.0",
+  "description": "Shared integration test helpers for CASP services",
+  "main": "src/index.ts",
+  "scripts": {
+    "build": "tsc"
+  },
+  "dependencies": {
+    "kafkajs": "^2.2.4",
+    "pg": "^8.11.0"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.11.0",
+    "typescript": "^5.4.0"
+  }
+}

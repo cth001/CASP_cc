@@ -1,0 +1,21 @@
+{
+  "name": "@casp/auth-sdk",
+  "version": "0.1.0",
+  "description": "Shared Auth SDK — JWT verification and type definitions for all CASP services",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch"
+  },
+  "dependencies": {
+    "jsonwebtoken": "^9.0.2"
+  },
+  "devDependencies": {
+    "@types/jsonwebtoken": "^9.0.6",
+    "typescript": "^5.4.0"
+  },
+  "peerDependencies": {
+    "@nestjs/common": ">=10"
+  }
+}

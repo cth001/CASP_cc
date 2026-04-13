@@ -1,0 +1,13 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: 'casp-services'
+    static_configs:
+      - targets:
+          - 'host.docker.internal:3020'  # config-service
+          - 'host.docker.internal:3005'  # iam-service
+          - 'host.docker.internal:3010'  # ledger-service
+          - 'host.docker.internal:3011'  # risk-service
+          - 'host.docker.internal:3014'  # oms-service
+    metrics_path: /metrics

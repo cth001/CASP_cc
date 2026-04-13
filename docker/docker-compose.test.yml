@@ -1,0 +1,85 @@
+version: '3.9'
+
+# ============================================================
+# CASP Integration Test Environment
+# Minimal infrastructure for running real-DB integration tests.
+#
+# Usage:
+#   pnpm test:integration:up     # Start infrastructure
+#   pnpm test:integration        # Run all integration tests
+#   pnpm test:integration:down   # Tear down
+#
+# Or: scripts/integration-test.sh (handles full lifecycle)
+# ============================================================
+
+services:
+
+  # ── PostgreSQL (test) ────────────────────────────────────────
+  postgres-test:
+    image: postgres:15-alpine
+    container_name: casp_test_postgres
+    environment:
+      POSTGRES_USER: casp_test
+      POSTGRES_PASSWORD: casp_test_secret
+      POSTGRES_DB: casp_test
+    ports:
+      - '5433:5432'         # 5433 to avoid clash with dev postgres
+    volumes:
+      - ./init-test-db.sh:/docker-entrypoint-initdb.d/init-db.sh
+    tmpfs:
+      - /var/lib/postgresql/data   # In-memory for speed (no persistence needed)
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U casp_test -d casp_test']
+      interval: 3s
+      timeout: 5s
+      retries: 15
+
+  # ── Redis (test) ─────────────────────────────────────────────
+  redis-test:
+    image: redis:7-alpine
+    container_name: casp_test_redis
+    ports:
+      - '6380:6379'
+    command: redis-server --save ""   # No persistence for tests
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  # ── Zookeeper (test) ─────────────────────────────────────────
+  zookeeper-test:
+    image: confluentinc/cp-zookeeper:7.6.0
+    container_name: casp_test_zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2182
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - '2182:2182'
+    tmpfs:
+      - /var/lib/zookeeper/data
+      - /var/lib/zookeeper/log
+
+  # ── Kafka (test) ─────────────────────────────────────────────
+  kafka-test:
+    image: confluentinc/cp-kafka:7.6.0
+    container_name: casp_test_kafka
+    depends_on:
+      - zookeeper-test
+    ports:
+      - '9093:9093'         # 9093 to avoid clash with dev kafka
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper-test:2182
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
+      KAFKA_LOG_RETENTION_HOURS: 1
+    healthcheck:
+      test: ['CMD-SHELL', 'kafka-topics --bootstrap-server localhost:9093 --list']
+      interval: 5s
+      timeout: 10s
+      retries: 20

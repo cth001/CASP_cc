@@ -1,0 +1,418 @@
+version: '3.9'
+
+# ============================================================
+# CASP Local Development Environment
+# Mirrors 阿里云 production services locally.
+# Run: pnpm docker:dev
+# ============================================================
+
+services:
+
+  # ── PostgreSQL (mirrors 阿里云 RDS) ──────────────────────────
+  postgres:
+    image: postgres:15-alpine
+    container_name: casp_postgres
+    environment:
+      POSTGRES_USER: casp_user
+      POSTGRES_PASSWORD: casp_password
+      POSTGRES_DB: casp_dev
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sh:/docker-entrypoint-initdb.d/init-db.sh
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U casp_user -d casp_dev']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── Redis (mirrors 阿里云 Tair/Redis) ────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: casp_redis
+    ports:
+      - '6379:6379'
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ── Zookeeper (required by Kafka) ─────────────────────────────
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.0
+    container_name: casp_zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    volumes:
+      - zookeeper_data:/var/lib/zookeeper/data
+
+  # ── Kafka (mirrors 阿里云 MSE Kafka) ─────────────────────────
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    container_name: casp_kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - '9092:9092'
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ['CMD', 'kafka-topics', '--list', '--bootstrap-server', 'localhost:9092']
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  # ── Kafka UI (dev tool) ────────────────────────────────────────
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: casp_kafka_ui
+    depends_on:
+      - kafka
+    ports:
+      - '8080:8080'
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+
+  # ── MinIO (mirrors 阿里云 OSS for local dev) ──────────────────
+  minio:
+    image: minio/minio:latest
+    container_name: casp_minio
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    environment:
+      MINIO_ROOT_USER: casp_oss_key
+      MINIO_ROOT_PASSWORD: casp_oss_secret
+    command: server /data --console-address ':9001'
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Prometheus + Grafana (mirrors 阿里云 ARMS) ─────────────────
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: casp_prometheus
+    ports:
+      - '9090:9090'
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: casp_grafana
+    ports:
+      - '3030:3000'
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+  # ── IAM Service (M5) ──────────────────────────────────────────
+  iam-service:
+    build:
+      context: ..
+      dockerfile: services/iam-service/Dockerfile
+    container_name: casp_iam
+    ports:
+      - '3005:3005'
+    environment:
+      DATABASE_URL: postgresql://casp_user:casp_password@postgres:5432/casp_dev
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:29092
+      JWT_SECRET: dev-jwt-secret-CHANGE-IN-PRODUCTION
+      IAM_SERVICE_PORT: 3005
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    profiles:
+      - services  # Start with: pnpm docker:dev --profile services
+
+  # ── Config Service (M20) ──────────────────────────────────────
+  config-service:
+    build:
+      context: ..
+      dockerfile: services/config-service/Dockerfile
+    container_name: casp_config
+    ports:
+      - '3020:3020'
+    environment:
+      DATABASE_URL: postgresql://casp_user:casp_password@postgres:5432/casp_dev
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:29092
+      CONFIG_SERVICE_API_KEY_HASH: ''  # Set in .env.local
+      CONFIG_SERVICE_PORT: 3020
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    profiles:
+      - services
+
+  # ── Risk Engine (M11) ────────────────────────────────────────
+  risk-engine:
+    build:
+      context: ..
+      dockerfile: services/risk-engine/Dockerfile
+    container_name: casp_risk_engine
+    ports:
+      - '3011:3011'
+    environment:
+      DATABASE_URL: postgresql://casp_user:casp_password@postgres:5432/casp_dev
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_CLIENT_ID: risk-engine
+      KAFKA_CONSUMER_GROUP_ID: risk-engine-group
+      RISK_ENGINE_API_KEY_HASH: ''  # Set in .env.local (SHA-256 of RISK_ENGINE_API_KEY)
+      JWT_SECRET: ''                 # Set in .env.local (must match IAM service)
+      PORT: 3011
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    profiles:
+      - services
+
+  # ── RFQ Service (M12) ────────────────────────────────────────
+  rfq-service:
+    build:
+      context: ..
+      dockerfile: services/rfq-service/Dockerfile
+    container_name: casp_rfq
+    ports:
+      - '3012:3012'
+    environment:
+      DATABASE_URL: postgresql://casp_user:casp_password@postgres:5432/casp_dev
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_CLIENT_ID: rfq-service
+      KAFKA_CONSUMER_GROUP_ID: rfq-service-group
+      RFQ_SERVICE_API_KEY_HASH: ''  # Set in .env.local (SHA-256 of RFQ_SERVICE_API_KEY)
+      JWT_SECRET: ''                 # Set in .env.local (must match IAM service)
+      PORT: 3012
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    profiles:
+      - services  # Start with: pnpm docker:dev --profile services
+
+  # ── OMS Service (M14) ────────────────────────────────────────
+  oms-service:
+    build:
+      context: ..
+      dockerfile: services/oms-service/Dockerfile
+    container_name: casp_oms
+    ports:
+      - '3014:3014'
+    environment:
+      DATABASE_URL: postgresql://casp_user:casp_password@postgres:5432/casp_dev
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_CLIENT_ID: oms-service
+      KAFKA_CONSUMER_GROUP_ID: oms-service-group
+      LEDGER_BASE_URL: http://ledger-service:3010
+      RFQ_BASE_URL: http://rfq-service:3012
+      OMS_TO_LEDGER_API_KEY: ''       # Set in .env.local
+      OMS_TO_RFQ_API_KEY: ''          # Set in .env.local
+      OMS_SERVICE_API_KEY_HASH: ''    # Set in .env.local
+      JWT_SECRET: ''                   # Set in .env.local
+      PORT: 3014
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    profiles:
+      - services
+
+  # ── Authorization Service (M13) ──────────────────────────────
+  auth-service:
+    build:
+      context: ..
+      dockerfile: services/auth-service/Dockerfile
+    container_name: casp_auth
+    ports:
+      - '3013:3013'
+    environment:
+      DATABASE_URL: postgresql://casp_user:casp_password@postgres:5432/casp_dev
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_CLIENT_ID: auth-service
+      IAM_BASE_URL: http://iam-service:3005
+      AUTH_TO_IAM_API_KEY: ''        # Set in .env.local
+      AUTH_SERVICE_API_KEY_HASH: ''  # Set in .env.local (SHA-256 of AUTH_SERVICE_API_KEY)
+      JWT_SECRET: ''                  # Set in .env.local (must match IAM service)
+      AUTH_TTL_SECONDS: '300'
+      PORT: 3013
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    profiles:
+      - services
+
+  # ── Deposit Address Service (M7) ────────────────────────────
+  deposit-address-service:
+    build:
+      context: ..
+      dockerfile: services/deposit-address-service/Dockerfile
+    container_name: casp_deposit_address
+    ports:
+      - '3007:3007'
+    environment:
+      DATABASE_URL: postgresql://casp_user:casp_password@postgres:5432/casp_dev
+      FIREBLOCKS_SIMULATE: 'true'                 # false in production
+      FIREBLOCKS_DEFAULT_VAULT_ACCOUNT_ID: 'vault-0'
+      FIREBLOCKS_BASE_URL: https://api.fireblocks.io
+      FIREBLOCKS_API_KEY: ''                       # Set in .env.local (production)
+      JWT_SECRET: ''
+      PORT: 3007
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles:
+      - services
+
+  # ── Blockchain Monitor (M8) ──────────────────────────────────
+  blockchain-monitor:
+    build:
+      context: ..
+      dockerfile: services/blockchain-monitor/Dockerfile
+    container_name: casp_blockchain_monitor
+    ports:
+      - '3008:3008'
+    environment:
+      DATABASE_URL: postgresql://casp_user:casp_password@postgres:5432/casp_dev
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_CLIENT_ID: blockchain-monitor
+      DEPOSIT_ADDRESS_BASE_URL: http://deposit-address-service:3007
+      MONITOR_TO_ADDRESS_API_KEY: ''              # Set in .env.local
+      PORT: 3008
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    profiles:
+      - services
+
+  # ── Fund Operations Service (M9) ─────────────────────────────
+  fund-ops-service:
+    build:
+      context: ..
+      dockerfile: services/fund-ops-service/Dockerfile
+    container_name: casp_fund_ops
+    ports:
+      - '3009:3009'
+    environment:
+      DATABASE_URL: postgresql://casp_user:casp_password@postgres:5432/casp_dev
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_CLIENT_ID: fund-ops-service
+      KAFKA_CONSUMER_GROUP_ID: fund-ops-group
+      LEDGER_BASE_URL: http://ledger-service:3010
+      FUND_OPS_TO_LEDGER_API_KEY: ''              # Set in .env.local
+      FIREBLOCKS_SIMULATE: 'true'
+      FIREBLOCKS_BASE_URL: https://api.fireblocks.io
+      FIREBLOCKS_API_KEY: ''                       # Set in .env.local (production)
+      JWT_SECRET: ''
+      PORT: 3009
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    profiles:
+      - services
+
+  # ── LP Adapter (M15) ────────────────────────────────────────
+  lp-adapter:
+    build:
+      context: ..
+      dockerfile: services/lp-adapter/Dockerfile
+    container_name: casp_lp_adapter
+    ports:
+      - '3015:3015'
+    environment:
+      DATABASE_URL: postgresql://casp_user:casp_password@postgres:5432/casp_dev
+      KAFKA_BROKERS: kafka:29092
+      KAFKA_CLIENT_ID: lp-adapter
+      KAFKA_CONSUMER_GROUP_ID: lp-adapter-group
+      LP_PROVIDER_NAME: SIMULATED     # MVP: 'SIMULATED' | 'WINTERMUTE' | 'B2C2'
+      LP_FILL_DELAY_MS: '200'         # Simulated LP fill latency (ms)
+      LP_SIMULATE_PARTIAL_FILLS: 'false'
+      PORT: 3015
+      NODE_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    profiles:
+      - services
+
+  # ── Mailhog (local email testing, no real DirectMail needed) ──
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: casp_mailhog
+    ports:
+      - '1025:1025'   # SMTP
+      - '8025:8025'   # Web UI
+
+volumes:
+  postgres_data:
+  redis_data:
+  zookeeper_data:
+  kafka_data:
+  minio_data:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  default:
+    name: casp_dev_network

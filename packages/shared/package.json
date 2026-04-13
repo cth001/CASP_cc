@@ -1,0 +1,19 @@
+{
+  "name": "@casp/shared",
+  "version": "0.1.0",
+  "description": "Shared types, DTOs, enums and utilities for CASP services",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch",
+    "lint": "eslint src --ext .ts"
+  },
+  "dependencies": {
+    "class-validator": "^0.14.0",
+    "class-transformer": "^0.5.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0"
+  }
+}
